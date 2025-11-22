@@ -1,0 +1,170 @@
+name: Hot Reload Tests
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'iron-core/src/hot_reload/**'
+      - 'iron-core/tests/hot_reload/**'
+      - '.github/workflows/hot-reload-tests.yml'
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'iron-core/src/hot_reload/**'
+      - 'iron-core/tests/hot_reload/**'
+      - '.github/workflows/hot-reload-tests.yml'
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  test:
+    name: Hot Reload Tests
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        rust: [stable, nightly]
+        exclude:
+          # Skip some combinations to save CI time
+          - os: windows-latest
+            rust: nightly
+          - os: macos-latest
+            rust: nightly
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.rust }}
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ runner.os }}-${{ matrix.rust }}-hot-reload
+
+      - name: Run hot reload tests
+        run: cargo test --test hot_reload --features hot-reload --verbose
+        working-directory: iron-core
+
+      - name: Run watcher tests
+        run: cargo test --test hot_reload watcher_tests --features hot-reload --verbose
+        working-directory: iron-core
+
+      - name: Run websocket tests
+        run: cargo test --test hot_reload websocket_tests --features hot-reload --verbose
+        working-directory: iron-core
+
+      - name: Run debouncer tests
+        run: cargo test --test hot_reload debouncer_tests --features hot-reload --verbose
+        working-directory: iron-core
+
+      - name: Run integration tests
+        run: cargo test --test hot_reload integration_tests --features hot-reload --verbose
+        working-directory: iron-core
+
+      - name: Run performance tests
+        run: cargo test --test hot_reload performance_tests --features hot-reload --verbose
+        working-directory: iron-core
+
+  coverage:
+    name: Code Coverage
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-llvm-cov
+        run: cargo install cargo-llvm-cov
+
+      - name: Generate coverage report
+        run: |
+          cargo llvm-cov --test hot_reload --features hot-reload --lcov --output-path lcov.info
+        working-directory: iron-core
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          files: iron-core/lcov.info
+          flags: hot-reload
+          fail_ci_if_error: false
+
+  lint:
+    name: Lint and Format
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --check
+        working-directory: iron-core/tests/hot_reload
+
+      - name: Run clippy
+        run: cargo clippy --test hot_reload --features hot-reload -- -D warnings
+        working-directory: iron-core
+
+  performance-regression:
+    name: Performance Regression Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run performance tests
+        run: |
+          cargo test --test hot_reload performance_tests --features hot-reload --verbose -- --nocapture | tee performance.log
+        working-directory: iron-core
+
+      - name: Check for performance regressions
+        run: |
+          # Check if any performance test took longer than expected
+          if grep -q "too slow" performance.log; then
+            echo "::warning::Performance regression detected"
+            exit 1
+          fi
+        continue-on-error: true
+
+  test-summary:
+    name: Test Summary
+    runs-on: ubuntu-latest
+    needs: [test, coverage, lint]
+    if: always()
+    steps:
+      - name: Check test results
+        run: |
+          echo "Test Results:"
+          echo "  Tests: ${{ needs.test.result }}"
+          echo "  Coverage: ${{ needs.coverage.result }}"
+          echo "  Lint: ${{ needs.lint.result }}"
+
+      - name: Report status
+        if: needs.test.result == 'failure' || needs.coverage.result == 'failure' || needs.lint.result == 'failure'
+        run: exit 1

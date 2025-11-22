@@ -1,0 +1,63 @@
+[workspace]
+resolver = "2"
+members = [
+    "iron-core",
+    "iron-cli",
+    "iron-macros",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["Iron Contributors"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/yourusername/iron"
+homepage = "https://github.com/yourusername/iron"
+documentation = "https://docs.rs/iron"
+
+[workspace.dependencies]
+# HTTP Server
+axum = { version = "0.7", features = ["ws"] }
+tower = { version = "0.4", features = ["util"] }
+tower-http = { version = "0.5", features = ["fs"] }
+tokio = { version = "1", features = ["full"] }
+hyper = "1"
+
+# Frontend
+leptos = { version = "0.6", features = ["ssr"] }
+leptos_axum = "0.6"
+leptos_router = "0.6"
+
+# Database
+sqlx = { version = "0.7", features = ["postgres", "runtime-tokio", "macros"] }
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+bytes = "1"
+
+# Configuration
+config = "0.14"
+dotenvy = "0.15"
+
+# CLI
+clap = { version = "4", features = ["derive"] }
+
+# Dev Tools
+notify = "6.1"
+tokio-tungstenite = "0.21"
+crossbeam-channel = "0.5"
+futures-util = "0.3"
+tracing = "0.1"
+
+# Error Handling
+anyhow = "1"
+thiserror = "1"
+
+# Async
+async-trait = "0.1"
+
+# Proc Macros
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }

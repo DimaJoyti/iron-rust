@@ -1,0 +1,89 @@
+[package]
+name = "iron-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+description = "Core runtime and routing for the Iron web framework"
+
+[features]
+default = []
+hot-reload = ["tokio-tungstenite", "futures-util", "tracing"]
+
+[dependencies]
+axum = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+tokio = { workspace = true }
+leptos = { workspace = true }
+leptos_axum = { workspace = true }
+leptos_router = { workspace = true }
+sqlx = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+async-trait = { workspace = true }
+num_cpus = "1"
+uuid = { version = "1.11", features = ["v4", "serde"] }
+once_cell = "1.20"
+base64 = "0.22"
+notify = { workspace = true }
+crossbeam-channel = { workspace = true }
+
+# Hot reload dependencies
+tokio-tungstenite = { workspace = true, optional = true }
+futures-util = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
+
+[dev-dependencies]
+tokio-test = "0.4"
+tower = { workspace = true, features = ["util"] }
+hyper = { workspace = true, features = ["full"] }
+futures = "0.3"
+dotenvy = { workspace = true }
+base64 = "0.21"
+tempfile = "3"
+rand = "0.8"
+
+[[test]]
+name = "db_integration"
+path = "tests/db/mod.rs"
+harness = true
+
+[[test]]
+name = "ssr"
+path = "tests/ssr/mod.rs"
+harness = true
+
+[[test]]
+name = "hot_reload"
+path = "tests/hot_reload/mod.rs"
+harness = true
+
+[[example]]
+name = "db_integration"
+path = "../examples/db_integration.rs"
+
+[[example]]
+name = "leptos_ssr"
+path = "examples/leptos_ssr.rs"
+
+[[example]]
+name = "server_functions"
+path = "examples/server_functions.rs"
+
+[[example]]
+name = "server_functions_api"
+path = "examples/server_functions_api.rs"
+
+[[example]]
+name = "server_functions_integration"
+path = "examples/server_functions_integration.rs"
+
+[[example]]
+name = "hot_reload_demo"
+path = "examples/hot_reload_demo.rs"

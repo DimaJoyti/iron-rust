@@ -1,0 +1,171 @@
+name: Database Tests
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'iron-core/src/db/**'
+      - 'iron-core/tests/db/**'
+      - 'iron-core/migrations/**'
+      - '.github/workflows/database-tests.yml'
+      - 'docker-compose.test.yml'
+  pull_request:
+    branches: [ main, develop ]
+    paths:
+      - 'iron-core/src/db/**'
+      - 'iron-core/tests/db/**'
+      - 'iron-core/migrations/**'
+
+env:
+  CARGO_TERM_COLOR: always
+  DATABASE_URL: postgres://test:test@localhost:5433/iron_test
+
+jobs:
+  test:
+    name: Database Integration Tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: iron_test
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+
+      - name: Cache Cargo dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-db-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-db-
+
+      - name: Install SQLx CLI
+        run: |
+          cargo install sqlx-cli --no-default-features --features postgres || true
+
+      - name: Wait for PostgreSQL
+        run: |
+          until pg_isready -h localhost -p 5433 -U test; do
+            echo "Waiting for PostgreSQL..."
+            sleep 2
+          done
+
+      - name: Run migrations
+        working-directory: iron-core
+        run: |
+          sqlx database create --database-url $DATABASE_URL || true
+          sqlx migrate run --database-url $DATABASE_URL
+
+      - name: Load test fixtures
+        run: |
+          PGPASSWORD=test psql -h localhost -p 5433 -U test -d iron_test -f iron-core/tests/fixtures/01_init.sql || true
+          PGPASSWORD=test psql -h localhost -p 5433 -U test -d iron_test -f iron-core/tests/fixtures/02_seed.sql || true
+
+      - name: Run database tests
+        working-directory: iron-core
+        run: |
+          cargo test --test db_integration -- --test-threads=1 --nocapture
+
+      - name: Run unit tests
+        working-directory: iron-core
+        run: |
+          cargo test --lib db:: -- --nocapture
+
+      - name: Check database test coverage
+        working-directory: iron-core
+        run: |
+          cargo test --test db_integration -- --list | wc -l
+
+  lint:
+    name: Database Code Quality
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run clippy
+        working-directory: iron-core
+        run: |
+          cargo clippy --all-targets --all-features -- -D warnings
+
+  migrations:
+    name: Migration Tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: iron_test
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+
+      - name: Install SQLx CLI
+        run: |
+          cargo install sqlx-cli --no-default-features --features postgres || true
+
+      - name: Test migrations up
+        working-directory: iron-core
+        run: |
+          sqlx database create --database-url $DATABASE_URL || true
+          sqlx migrate run --database-url $DATABASE_URL
+
+      - name: Verify schema
+        run: |
+          PGPASSWORD=test psql -h localhost -p 5433 -U test -d iron_test -c "\dt"
+          PGPASSWORD=test psql -h localhost -p 5433 -U test -d iron_test -c "SELECT * FROM _sqlx_migrations"
+
+      - name: Test migrations down
+        working-directory: iron-core
+        run: |
+          # SQLx doesn't support down migrations by default
+          # This is a placeholder for custom down migration tests
+          echo "Down migrations test would go here"
